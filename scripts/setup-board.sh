@@ -504,6 +504,11 @@ free_motor_port() {
 # Fetch a repository file (deploy/audio/...) into $2. The token, when given, rides along —
 # same reasoning as fetch_cmd, done rather than printed.
 fetch_repo_file() {
+    # 离线 bundle 已把 deploy/audio 放在 /opt/microduck/offline 下；有本地副本就不 fetch。
+    # 板子上 raw.githubusercontent.com 连不上，这是全新板子做 overlay/codec 的前提。
+    if [ -f "/opt/microduck/offline/$1" ]; then
+        install -m 0644 "/opt/microduck/offline/$1" "$2" && return 0
+    fi
     if [ -n "$TOKEN" ]; then
         curl -fsSL -H "Authorization: Bearer $TOKEN" "${RAW%/scripts}/$1" -o "$2"
     else
