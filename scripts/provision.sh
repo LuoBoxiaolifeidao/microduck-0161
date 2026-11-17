@@ -195,6 +195,11 @@ die()  { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 # command for a human, this one runs it.
 fetch() {
     # $1 script name, $2 destination
+    # 离线 bundle 把兄弟脚本放在了 /opt/microduck/offline/scripts；有本地副本就不 fetch。
+    # 板子上 raw.githubusercontent.com 连不上，这一步是全新板子能跑起来的前提。
+    if [ -f "/opt/microduck/offline/scripts/$1" ]; then
+        install -m 0755 "/opt/microduck/offline/scripts/$1" "$2" && return 0
+    fi
     if [ -n "$TOKEN" ]; then
         curl -fsSL -H "Authorization: Bearer ${TOKEN}" -o "$2" "${RAW}/$1" && return 0
     else
@@ -612,6 +617,13 @@ phase_two() {
 
     tmp=/tmp/install.sh
     fetch install.sh "$tmp"
+
+    # 离线 bundle：install.sh 的公钥和配置优先用本地副本，板子上
+    # raw.githubusercontent.com 连不上。目录在就自动打开，不用操作员记着设。
+    if [ -d /opt/microduck/offline ]; then
+        DUCK_OFFLINE_ROOT=/opt/microduck/offline
+        export DUCK_OFFLINE_ROOT
+    fi
 
     DUCK_REPO="$REPO"
     DUCK_REF="$REF"

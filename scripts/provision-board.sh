@@ -728,6 +728,8 @@ _env="DUCK_TOKEN='${DUCK_TOKEN:-}'"
 [ -z "$PAUSE_BTD" ]  || _env="${_env} DUCK_PAUSE_BTD=1"
 [ -z "$NO_GSTREAMER" ] || _env="${_env} DUCK_GSTREAMER=0"
 [ -z "$NO_RKAIQ" ]     || _env="${_env} DUCK_RKAIQ=0"
+[ -z "${DUCK_REPO:-}" ] || _env="${_env} DUCK_REPO='${DUCK_REPO}'"
+[ -z "${DUCK_OFFLINE_ROOT:-}" ] || _env="${_env} DUCK_OFFLINE_ROOT='${DUCK_OFFLINE_ROOT}'"
 
 # The name is a flag rather than one more `DUCK_*`, because on the board it goes no further than
 # `robotctl system set-name`. Single-quoted with any quote of its own escaped: a name is free text,

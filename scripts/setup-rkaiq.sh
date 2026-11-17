@@ -189,6 +189,16 @@ fi
 # reasoning is in the C file's header. Built on the board because the struct size it probes for
 # belongs to the running kernel.
 
+SHIM_BUILT_SRC=/usr/local/lib/rkaiq-modinfo-shim.c
+
+# A resume runs this from its persisted $SELF (/usr/local/sbin/robot-setup-rkaiq), where the C
+# is not beside the script: the persist step at the bottom keeps the source beside the object it
+# built. Fall back to that copy — it is authoritative after the first build, and a release that
+# changed the C no longer matches it, so the build below still fires.
+if [ ! -f "$SHIM_SRC" ] && [ -f "$SHIM_BUILT_SRC" ]; then
+    SHIM_SRC="$SHIM_BUILT_SRC"
+fi
+
 if [ ! -f "$SHIM_SRC" ]; then
     die "no ${SHIM_SRC} beside this script.
   The release carries scripts/rkaiq-modinfo-shim.c next to scripts/setup-rkaiq.sh; a copy of
@@ -211,7 +221,6 @@ fi
 # kernel it was built against: it brute-forces the kernel's struct size at *runtime*, once, on
 # the first intercepted ioctl. It is built on the board because it must be aarch64, which is the
 # only reason.
-SHIM_BUILT_SRC=/usr/local/lib/rkaiq-modinfo-shim.c
 if [ -f "$SHIM_SO" ] && cmp -s "$SHIM_SRC" "$SHIM_BUILT_SRC"; then
     say "the ioctl shim is current"
 else

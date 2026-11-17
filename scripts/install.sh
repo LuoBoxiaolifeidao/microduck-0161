@@ -136,6 +136,14 @@ BOOTSTRAP_ASSET="updaterd-bootstrap-aarch64"
 # `die` in the caller's shell instead of exiting a subshell and returning an empty string.
 BOOTSTRAP_URL=""
 
+# bundle 里带了 daemon release 时走本地：装配时把 manifest、签名、tarball 和
+# bootstrap updaterd 放进 $DUCK_OFFLINE_ROOT/daemon/，装机端不再访问 GitHub。
+# 布局由 updater/src/source/local.rs 规定，`updaterd install --from` 直接吃。
+OFFLINE_DAEMON=""
+if [ -n "${DUCK_OFFLINE_ROOT:-}" ] && [ -d "${DUCK_OFFLINE_ROOT}/daemon" ]; then
+    OFFLINE_DAEMON="${DUCK_OFFLINE_ROOT}/daemon"
+fi
+
 # Set by `add_operator_to_group` when it added the operator to `robot` on this run, which means
 # their current shell still cannot reach the sockets. Read by `report`, so the closing
 # instructions gate on it rather than listing commands that are going to fail.
@@ -163,6 +171,22 @@ fetch() {
         curl -fsSL -H "Authorization: Bearer ${TOKEN}" -o "$2" "$1"
     else
         curl -fsSL -o "$2" "$1"
+    fi
+}
+
+# 离线 bundle：本地有同名副本就直接用。板子上 raw.githubusercontent.com 连不上，
+# 而公钥和配置必须在验证第一个 release 之前就位。这条路径下整份 bundle 就是信任根，
+# 和上面 `curl | sh` 的 TLS 模型不同——bundle 是运维人员亲手带进来的。
+#
+# 只有 offline-preload.sh 设了 DUCK_OFFLINE_ROOT 才走本地副本。普通 `curl | sh`
+# 永远走远端，不会被板子上残留的旧 bundle 影响——公钥只增不减，用旧的一套会漏掉
+# 之后发布的轮换公钥。
+fetch_repo_file() {
+    # $1 仓库内相对路径，$2 目标，$3 远端基址
+    if [ -n "${DUCK_OFFLINE_ROOT:-}" ] && [ -f "${DUCK_OFFLINE_ROOT}/$1" ]; then
+        install -m 0644 "${DUCK_OFFLINE_ROOT}/$1" "$2"
+    else
+        fetch "$3/$1" "$2"
     fi
 }
 
@@ -272,7 +296,7 @@ install_config() {
     for key in $KEYS; do
         # Only release-1 signs today; the spares are the rotation path and may not be
         # committed yet. A missing spare is not fatal, a missing release-1 is.
-        if fetch "${RAW}/deploy/trusted_keys/${key}" "${KEYS_DIR}/${key}"; then
+        if fetch_repo_file "deploy/trusted_keys/${key}" "${KEYS_DIR}/${key}" "$RAW"; then
             chmod 644 "${KEYS_DIR}/${key}"
         else
             rm -f "${KEYS_DIR}/${key}"
@@ -290,7 +314,7 @@ install_config() {
     if [ -f "${CONFIG_DIR}/updater.toml" ]; then
         warn "keeping the existing ${CONFIG_DIR}/updater.toml"
     else
-        fetch "${config_raw}/deploy/updater.toml" "${CONFIG_DIR}/updater.toml"
+        fetch_repo_file "deploy/updater.toml" "${CONFIG_DIR}/updater.toml" "$config_raw"
         sed -i "s|\"ORG/duck-daemon\"|\"${REPO}\"|" "${CONFIG_DIR}/updater.toml"
         chmod 644 "${CONFIG_DIR}/updater.toml"
     fi
@@ -305,7 +329,7 @@ install_config() {
     if [ -f "${CONFIG_DIR}/robotd.toml" ]; then
         warn "keeping the existing ${CONFIG_DIR}/robotd.toml"
     else
-        fetch "${config_raw}/deploy/robotd.toml" "${CONFIG_DIR}/robotd.toml"
+        fetch_repo_file "deploy/robotd.toml" "${CONFIG_DIR}/robotd.toml" "$config_raw"
         chmod 644 "${CONFIG_DIR}/robotd.toml"
     fi
     declare_board
@@ -324,6 +348,8 @@ install_config() {
 # `source/github.rs`); this script was the one place that had not caught up, because until a
 # release was promoted there was nothing here to exercise.
 resolve_bootstrap_asset() {
+    # 离线：版本由 bundle 里的 manifest 决定，--from 自己会选最新，不需要问 API。
+    [ -z "$OFFLINE_DAEMON" ] || return 0
     # Idempotent: `main` resolves early so `install_config` knows the tag, and
     # `bootstrap_first_release` still asks for itself so it stands alone. One API call either
     # way — and, more usefully, one answer, so the config and the binary cannot come from two
@@ -427,9 +453,14 @@ EOF
     trap "rm -rf '$tmp'" EXIT INT TERM
 
     say "fetching the bootstrap updaterd"
-    resolve_bootstrap_asset
-    if ! fetch_asset "$BOOTSTRAP_URL" "${tmp}/updaterd"; then
-        die "cannot fetch ${BOOTSTRAP_URL}"
+    if [ -n "$OFFLINE_DAEMON" ]; then
+        say "offline release: ${OFFLINE_DAEMON}"
+        install -m 0755 "${OFFLINE_DAEMON}/updaterd" "${tmp}/updaterd"
+    else
+        resolve_bootstrap_asset
+        if ! fetch_asset "$BOOTSTRAP_URL" "${tmp}/updaterd"; then
+            die "cannot fetch ${BOOTSTRAP_URL}"
+        fi
     fi
     chmod +x "${tmp}/updaterd"
 
@@ -448,9 +479,12 @@ EOF
         force_flag="--force"
     fi
 
+    from_flag=""
+    [ -z "$OFFLINE_DAEMON" ] || from_flag="--from ${OFFLINE_DAEMON}"
+
     # shellcheck disable=SC2086 # unquoted so an empty force_flag passes no argument at all
     GITHUB_TOKEN="$TOKEN" "${tmp}/updaterd" install \
-        --config "${CONFIG_DIR}/updater.toml" $force_flag
+        --config "${CONFIG_DIR}/updater.toml" $force_flag $from_flag
 
     if [ ! -L "${INSTALL_DIR}/current" ]; then
         die "the install reported success but nothing is live"
