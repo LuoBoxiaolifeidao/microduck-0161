@@ -91,6 +91,7 @@ ctl() {
     "$REPO/target/debug/robotctl" \
         --robot-socket "$STATE/$name.sock" \
         --tof-socket "$STATE/$name-tof.sock" \
+        --media-socket "$STATE/$name-frame.sock" \
         --config-socket "$STATE/$name-config.sock" \
         --socket "$STATE/$name-updater.sock" \
         "$@"

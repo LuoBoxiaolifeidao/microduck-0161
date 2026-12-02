@@ -99,7 +99,10 @@ say "npu: $NPU_RUNTIME"
 if [ -d "$BUNDLE/repo" ]; then
    # rm -rf "$OFFLINE_ROOT"
     mkdir -p "$OFFLINE_ROOT"
-    chown duck:duck "$OFFLINE_ROOT"
+    # 板端 SSH 用户（sudo 的调用者）拥有 $OFFLINE_ROOT：下一步 build_offline_release.sh
+    # 以该用户、不带 sudo 把 daemon/ 推进来。写死 duck 在这块板（peb）上没有这个用户，
+    # `set -e` 会让 preload 在这里直接退出。
+    chown "${SUDO_USER:-root}:${SUDO_USER:-root}" "$OFFLINE_ROOT"
     cp -a "$BUNDLE/repo/." "$OFFLINE_ROOT/"
     say "offline repo: $OFFLINE_ROOT"
 fi

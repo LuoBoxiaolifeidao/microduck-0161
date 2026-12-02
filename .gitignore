@@ -18,6 +18,12 @@ secret*
 /dist
 /staged
 
+# The offline provisioning bundle (scripts/offline-fetch.sh): downloaded GitHub artifacts,
+# an apt mirror and a copy of the scripts. Hundreds of megabytes, reproducible from the pins
+# in Cargo.toml, so it is regenerated rather than committed.
+/offline-bundle
+/offline-bundle.tar.gz
+
 # Playground and scratch state (see updater/examples/playground.rs).
 /verify
 
